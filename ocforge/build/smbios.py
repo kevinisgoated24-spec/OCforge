@@ -42,10 +42,19 @@ _MACSERIAL_LINE = re.compile(r"^([A-Z0-9]{10,12})\s*\|\s*([A-Z0-9]{13,17})\s*$")
 
 
 def _run_macserial(binary: str, model: str) -> tuple[str, str]:
-    out = subprocess.run(
-        [binary, "--model", model, "--num", "1"],
-        capture_output=True, text=True, timeout=20, check=True,
-    ).stdout
+    try:
+        out = subprocess.run(
+            [binary, "--model", model, "--num", "1"],
+            capture_output=True, text=True, timeout=20, check=True,
+        ).stdout
+    except OSError as exc:
+        # ENOEXEC (Exec format error) is the usual case: OpenCore's Linux
+        # utilities are x86-64 ELF, so they can't run on e.g. an aarch64 host.
+        raise RuntimeError(
+            f"couldn't run macserial ({binary}): {exc}. OpenCore's Linux "
+            "utilities are x86-64 binaries; this host may need an x86-64 "
+            "machine or emulation."
+        ) from exc
     for line in out.splitlines():
         if m := _MACSERIAL_LINE.match(line.strip()):
             return m.group(1), m.group(2)
