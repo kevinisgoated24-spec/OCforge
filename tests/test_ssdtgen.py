@@ -146,6 +146,46 @@ def test_run_laptop_sends_fakeec_laptop_keystroke(tmp_path):
     assert [a["Path"] for a in res.acpi_add] == ["SSDT-EC.aml"]
 
 
+def _stub_ssdttime(tmp_path, echo: str):
+    # Stub SSDTTime that prints `echo` to stdout and emits one .aml.
+    ssdt = tmp_path / "ssdt"
+    ssdt.mkdir()
+    (ssdt / "SSDTTime.py").write_text(
+        "import pathlib, sys\n"
+        "sys.stdin.read()\n"
+        f"print({echo!r})\n"
+        "res = pathlib.Path(__file__).parent / 'Results'\n"
+        "res.mkdir(exist_ok=True)\n"
+        "(res / 'SSDT-EC.aml').write_bytes(b'')\n"
+    )
+    acpi = tmp_path / "acpi"
+    acpi.mkdir()
+    return ssdt, acpi
+
+
+def test_run_warns_when_laptop_option_not_named(tmp_path):
+    ssdt, acpi = _stub_ssdttime(tmp_path, "Done")
+    msgs: list[str] = []
+    res = ssdtgen.run(ssdt, acpi, ssdtgen.plan_ops(_intel_laptop()), log=msgs.append)
+    assert res.ok, res.error   # warning only, the build still proceeds
+    assert any("FakeEC Laptop" in m and "warning" in m for m in msgs)
+
+
+def test_run_no_warning_when_laptop_option_named(tmp_path):
+    ssdt, acpi = _stub_ssdttime(tmp_path, "3. FakeEC Laptop")
+    msgs: list[str] = []
+    res = ssdtgen.run(ssdt, acpi, ssdtgen.plan_ops(_intel_laptop()), log=msgs.append)
+    assert res.ok, res.error
+    assert not any("warning" in m for m in msgs)
+
+
+def test_run_desktop_never_warns_about_laptop_option(tmp_path):
+    ssdt, acpi = _stub_ssdttime(tmp_path, "Done")
+    msgs: list[str] = []
+    ssdtgen.run(ssdt, acpi, ssdtgen.plan_ops(_amd_desktop()), log=msgs.append)
+    assert not any("warning" in m for m in msgs)
+
+
 # --- config merge ---------------------------------------------------------
 
 

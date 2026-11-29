@@ -143,4 +143,12 @@ def run(ssdttime_dir: Path, acpi_dir: Path, ops: list[tuple[str, str]], *,
     except OSError as exc:
         return SsdtResult(ran=ran, error=f"could not launch SSDTTime: {exc}")
 
+    # Menu keys are hardcoded but SSDTTime comes from master, so its numbering
+    # can drift. If its output never names the laptop option, say so: the
+    # keystroke may have hit a different op. Warn only, since we can't see
+    # SSDTTime's exact wording and a hard failure would block every laptop build.
+    if "FakeEC Laptop" in ran and "FakeEC Laptop" not in out:
+        log("warning: SSDTTime output never mentions 'FakeEC Laptop'; "
+            "the EC keystroke may not have run the laptop option")
+
     return _parse_results(results, out, ran)
