@@ -54,6 +54,30 @@ def test_plan_ops_intel_desktop_300_series():
     assert keys == ["2", "4", "5", "6", "7"]   # PMC + RTCAWAC, no PNLF (desktop)
 
 
+def test_plan_ops_intel_laptop_uses_fakeec_laptop():
+    ops = ssdtgen.plan_ops(_intel_laptop())
+    # the laptop EC op is FakeEC Laptop (menu key 3), never the desktop FakeEC (key 2)
+    assert ops[0] == ("3", "FakeEC Laptop")
+    assert ("2", "FakeEC") not in ops
+
+
+def test_plan_ops_amd_laptop_uses_fakeec_laptop():
+    m = Machine(
+        chassis=Chassis.LAPTOP,
+        cpu=Cpu(brand="Ryzen 7 5800U", vendor=Vendor.AMD, cores=8, threads=16),
+        igpu=Gpu(name="Vega 8", vendor=Vendor.AMD, pci=PciId("1002", "1638")),
+    )
+    # AMD laptops still keep the real EC on; no Intel-only ops, no PNLF (not Intel iGPU)
+    assert ssdtgen.plan_ops(m) == [("3", "FakeEC Laptop"), ("4", "USBX")]
+
+
+def test_plan_ops_desktop_never_gets_fakeec_laptop():
+    for m in (_amd_desktop(), _intel_desktop_z390()):
+        ops = ssdtgen.plan_ops(m)
+        assert ops[0] == ("2", "FakeEC")
+        assert all(name != "FakeEC Laptop" for _, name in ops)
+
+
 # --- stdin script ---------------------------------------------------------
 
 
@@ -92,6 +116,34 @@ def test_parse_results_no_aml_is_an_error(tmp_path):
 def test_run_reports_missing_ssdttime(tmp_path):
     res = ssdtgen.run(tmp_path, tmp_path, [("2", "FakeEC")])
     assert not res.ok and "not found" in res.error
+
+
+def test_run_laptop_sends_fakeec_laptop_keystroke(tmp_path):
+    # Stub SSDTTime: records the keystrokes it was sent and emits one .aml,
+    # so the real subprocess path (build_stdin -> run) is exercised end to end.
+    ssdt = tmp_path / "ssdt"
+    ssdt.mkdir()
+    (ssdt / "SSDTTime.py").write_text(
+        "import sys, pathlib\n"
+        "here = pathlib.Path(__file__).parent\n"
+        "(here / 'stdin.txt').write_text(sys.stdin.read())\n"
+        "res = here / 'Results'\n"
+        "res.mkdir(exist_ok=True)\n"
+        "(res / 'SSDT-EC.aml').write_bytes(b'')\n"
+    )
+    acpi = tmp_path / "acpi"
+    acpi.mkdir()
+
+    ops = ssdtgen.plan_ops(_intel_laptop())
+    res = ssdtgen.run(ssdt, acpi, ops)
+
+    assert res.ok, res.error
+    assert res.ran[0] == "FakeEC Laptop"
+    keys = (ssdt / "stdin.txt").read_text().splitlines()
+    assert keys[0] == "D" and keys[1] == str(acpi.resolve())
+    assert "3" in keys          # FakeEC Laptop keystroke was sent
+    assert "2" not in keys      # the desktop FakeEC keystroke never reaches SSDTTime
+    assert [a["Path"] for a in res.acpi_add] == ["SSDT-EC.aml"]
 
 
 # --- config merge ---------------------------------------------------------
