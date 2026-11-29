@@ -42,10 +42,14 @@ def _extract_bundle(zip_path: Path, wanted: str, into: Path) -> Path | None:
             return None
         # prefer a Release/ copy, then the shallowest path
         root = min(roots, key=lambda r: (0 if "release" in r.lower() else 1, r.count("/"), len(r)))
+        base = out.resolve()
         for f in files:
             if not f.startswith(root):
                 continue
             dst = out / f[len(root):]
+            # zip-slip: an entry like "../../x" must not land outside the kext folder
+            if not dst.resolve().is_relative_to(base):
+                raise DownloadError(f"unsafe path in {zip_path.name}: {f}")
             dst.parent.mkdir(parents=True, exist_ok=True)
             with zf.open(f) as src, open(dst, "wb") as fh:
                 shutil.copyfileobj(src, fh)

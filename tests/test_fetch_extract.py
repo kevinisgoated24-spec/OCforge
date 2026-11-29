@@ -43,6 +43,19 @@ def test_extract_bundle_missing_returns_none(tmp_path):
     assert _extract_bundle(zp, "NotThere.kext", tmp_path / "k") is None
 
 
+def test_extract_bundle_rejects_zip_slip(tmp_path):
+    import pytest
+
+    from ocforge.fetch.http import DownloadError
+
+    zp = _make_zip(tmp_path, {"Evil.kext/Contents/Info.plist": b"<plist/>",
+                              "Evil.kext/../../escaped.txt": b"pwned"})
+    out = tmp_path / "k"
+    with pytest.raises(DownloadError, match="unsafe path"):
+        _extract_bundle(zp, "Evil.kext", out)
+    assert not (tmp_path / "escaped.txt").exists()
+
+
 def test_ocbinary_tarball_shape():
     # just assert the module builds a sane URL — no network
     from ocforge.fetch import ocbinary

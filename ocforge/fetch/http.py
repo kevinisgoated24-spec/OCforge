@@ -104,7 +104,17 @@ def download(
         return dest
 
     headers = {"Range": f"bytes={have}-"} if have else {}
-    with open_url(url, headers=headers) as resp:
+    try:
+        resp = open_url(url, headers=headers)
+    except urllib.error.HTTPError as exc:
+        if exc.code != 416 or not have:
+            raise
+        # 416: the partial file is already the whole thing (or stale), so
+        # there's nothing to resume — start the download over
+        dest.unlink()
+        have = 0
+        resp = open_url(url)
+    with resp:
         mode = "ab" if have and resp.status == 206 else "wb"
         if mode == "wb":
             have = 0

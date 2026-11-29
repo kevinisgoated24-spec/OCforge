@@ -7,6 +7,7 @@ and confirm.
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
@@ -18,9 +19,22 @@ LABEL = "OCFORGE"
 LABEL_EXFAT = "UNPLUGGED"
 FAT32_PART_SIZE_MIB = 1024  # dual-partition layout: FAT32 gets 1 GiB, ExFAT gets the rest
 
+# a whole Linux disk: /dev/sdX, /dev/nvmeXnY, /dev/mmcblkX (nothing else is ever formatted)
+_LINUX_DISK = re.compile(r"/dev/(sd[a-z]+|nvme\d+n\d+|mmcblk\d+)")
+
 
 class MediaError(RuntimeError):
     pass
+
+
+def _linux_disk_check(dev: str) -> None:
+    if not _LINUX_DISK.fullmatch(dev):
+        raise MediaError(f"refusing to format {dev!r}")
+
+
+def _linux_part(dev: str, n: int) -> str:
+    # nvme/mmcblk disks end in a digit, so their partitions are named nvme0n1p1 etc.
+    return f"{dev}{'p' if dev[-1].isdigit() else ''}{n}"
 
 
 def _run(argv: list[str], *, input_text: str | None = None, timeout: int = 300) -> subprocess.CompletedProcess:
@@ -37,12 +51,11 @@ def _run(argv: list[str], *, input_text: str | None = None, timeout: int = 300) 
 
 
 def _format_linux(dev: str) -> Path:
-    if not any(t in dev for t in ("/dev/sd", "/dev/nvme", "/dev/mmcblk")):
-        raise MediaError(f"refusing to format {dev!r}")
+    _linux_disk_check(dev)
     _run(["sgdisk", "--zap-all", dev])
     _run(["sgdisk", "-n", "1:0:0", "-t", "1:0700", "-c", f"1:{LABEL}", dev])
     _run(["partprobe", dev])
-    part = f"{dev}p1" if ("nvme" in dev or "mmcblk" in dev) else f"{dev}1"
+    part = _linux_part(dev, 1)
     for _ in range(10):
         if Path(part).exists():
             break
@@ -97,7 +110,7 @@ def format_and_mount(device: str) -> Path:
 def unmount(device: str) -> None:
     try:
         if sys.platform.startswith("linux"):
-            subprocess.run(["umount", device + "1"], capture_output=True, timeout=30, check=False)
+            subprocess.run(["umount", _linux_part(device, 1)], capture_output=True, timeout=30, check=False)
         elif sys.platform == "darwin":
             subprocess.run(["diskutil", "unmountDisk", device], capture_output=True, timeout=30, check=False)
     except OSError:
@@ -115,14 +128,12 @@ def unmount(device: str) -> None:
 
 
 def _format_linux_dual(dev: str) -> tuple[Path, Path]:
-    if not any(t in dev for t in ("/dev/sd", "/dev/nvme", "/dev/mmcblk")):
-        raise MediaError(f"refusing to format {dev!r}")
+    _linux_disk_check(dev)
     _run(["sgdisk", "--zap-all", dev])
     _run(["sgdisk", "-n", f"1:0:+{FAT32_PART_SIZE_MIB}MiB", "-t", "1:0700", "-c", f"1:{LABEL}", dev])
     _run(["sgdisk", "-n", "2:0:0", "-t", "2:0700", "-c", f"2:{LABEL_EXFAT}", dev])
     _run(["partprobe", dev])
-    sep = "p" if ("nvme" in dev or "mmcblk" in dev) else ""
-    part1, part2 = f"{dev}{sep}1", f"{dev}{sep}2"
+    part1, part2 = _linux_part(dev, 1), _linux_part(dev, 2)
     for p in (part1, part2):
         for _ in range(10):
             if Path(p).exists():
@@ -194,8 +205,8 @@ def format_and_mount_dual(device: str) -> tuple[Path, Path]:
 def unmount_dual(device: str) -> None:
     try:
         if sys.platform.startswith("linux"):
-            subprocess.run(["umount", device + "1"], capture_output=True, timeout=30, check=False)
-            subprocess.run(["umount", device + "2"], capture_output=True, timeout=30, check=False)
+            subprocess.run(["umount", _linux_part(device, 1)], capture_output=True, timeout=30, check=False)
+            subprocess.run(["umount", _linux_part(device, 2)], capture_output=True, timeout=30, check=False)
         elif sys.platform == "darwin":
             subprocess.run(["diskutil", "unmountDisk", device], capture_output=True, timeout=30, check=False)
     except OSError:
