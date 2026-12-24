@@ -77,6 +77,25 @@ Got it working on something not listed? Let us know on Discord so we can add it.
    - **Use the OpenCore debug build** (recommended off).
    - **Get the offline image** for that macOS version (recommended off see the guide, it takes a while).
 
+#### Map USB ports with USBToolBox (Windows)
+
+USB mapping records which physical USB ports macOS can use. Do this on the PC that will run macOS, because the map is specific to its USB controllers and ports.
+
+1. Download the latest **Windows.exe** (or **Windows.zip**) from the [USBToolBox releases](https://github.com/USBToolBox/tool/releases), then run it on that PC.
+2. Choose **Discover Ports**. Connect a USB device to each physical port, one at a time, and wait for USBToolBox to show the device before moving it to the next port. On Windows, one device is enough to identify the USB 2 and USB 3 companion ports for a USB 3 port.
+3. When you have checked the ports you need, open **Select Ports**. Keep the ports you want macOS to use and set their connector types correctly; use **Internal** only for devices built into the computer. Press **K** to build the map.
+4. Copy the generated map kext (usually `UTBMap.kext`) into `EFI/OC/Kexts`, keeping the `.kext` bundle intact. If you chose the USBToolBox-based map, also download the latest [`USBToolBox.kext`](https://github.com/USBToolBox/kext/releases) and put it in the same folder. Do not include `UTBDefault.kext` if it is present.
+5. Add the kexts to `config.plist` with ProperTree as described below, save the file, then test the EFI. Keep a backup of your working EFI before changing it.
+
+#### Add kexts with ProperTree and run OC Snapshot (Windows)
+
+ProperTree updates `config.plist` so OpenCore knows about the files in `EFI/OC/Kexts`. It does not install or copy the kexts for you.
+
+1. Download the [ProperTree ZIP](https://github.com/corpnewt/ProperTree/archive/refs/heads/master.zip), extract it, and run `ProperTree.bat` from the extracted folder.
+2. In ProperTree, choose **File → Open**, then open `EFI/OC/config.plist` from the EFI folder you are editing.
+3. Choose **File → OC Snapshot** and select the `EFI/OC` folder (not just `Kexts`). ProperTree scans the ACPI, Drivers, Kexts, and Tools folders and updates their entries in the config, including `Kernel → Add` for kexts.
+4. Choose **File → Save**. Use **OC Snapshot**, not **OC Clean Snapshot**, for normal updates; Clean Snapshot clears and rebuilds those folder entries and can remove custom entries.
+
 ### Linux
 
 Same flow as Windows, but grab the Linux build instead:
@@ -87,6 +106,18 @@ Same flow as Windows, but grab the Linux build instead:
 4. Go to **Plan**, pick your target macOS version, and press **Generate Plan** to review SMBIOS, kexts, SSDTs, and warnings.
 5. Go to **Config** → **Generate Config**.
 6. Go to **Forge**, choose your EFI output folder, and pick from the same options as Windows above (recovery image, SSDT building supported on Linux debug build, offline image).
+
+#### Map USB ports and update the config on Linux
+
+ProperTree runs on Linux, but USBToolBox does **not** have a native Linux build. The USB map must be made on the target PC using Windows (recommended) or macOS; mapping depends on that computer's USB controllers and physical ports. If the target PC also has Windows, boot into it and follow the [Windows USBToolBox steps](#map-usb-ports-with-usbtoolbox-windows). You can also use Windows PE. Do not try to map a different computer and copy its map.
+
+After building the map on the target PC:
+
+1. Copy the generated map kext (usually `UTBMap.kext`) into `EFI/OC/Kexts` on your Linux system, keeping the `.kext` bundle intact. If you chose the USBToolBox-based map, also get the latest [`USBToolBox.kext`](https://github.com/USBToolBox/kext/releases) and put it in that folder. Do not include `UTBDefault.kext` if it is present.
+2. Download and extract the [ProperTree ZIP](https://github.com/corpnewt/ProperTree/archive/refs/heads/master.zip). Install Python 3 and Tkinter if they are not already installed (on Ubuntu/Debian, for example: `sudo apt install python3 python3-tk`).
+3. From the extracted ProperTree folder, run `python3 ProperTree.py`. Choose **File → Open** and open `EFI/OC/config.plist`.
+4. Choose **File → OC Snapshot** and select the `EFI/OC` folder, not just `Kexts`. This updates the config entries for ACPI, Drivers, Kexts, and Tools, including `Kernel → Add`.
+5. Choose **File → Save**. Use **OC Snapshot**, not **OC Clean Snapshot**, for normal updates; Clean Snapshot clears and rebuilds those folder entries and can remove custom entries. Keep a backup of your working EFI before testing it.
 
 ### macOS
 
