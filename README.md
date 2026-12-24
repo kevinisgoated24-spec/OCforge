@@ -169,6 +169,9 @@ Each hit comes with an explanation and, where one applies, a suggested `ocforge`
 
 ### Manual guide
 
+> [!WARNING]
+>Please Use A Second USB For This Step Recommended 16GB or 32GB Formatted As EXFAT NOT FAT32
+
 1. Get **gibMacOS** from corpnewt: [github.com/corpnewt/gibmacos](https://github.com/corpnewt/gibmacos)
 2. Unzip it. You'll need Python to run `gibMacOS.bat`.
 3. Once it's open, scroll to the recovery toggle and make sure **"R. Toggle Recovery-Only"** is set to **Off**, then pick the macOS build you want.
