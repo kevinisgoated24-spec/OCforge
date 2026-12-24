@@ -18,6 +18,8 @@ See [CHANGELOG.md](CHANGELOG.md) for what's new. Want to help test what's next? 
 
 https://discord.gg/X9bpKaCBv5
 
+> [!WARNING]
+> Recommended to join in the discord if you have an issue DO NOT GO ON REDDIT OR DISCORD OF HACKINTOSH THEY DO NOT HELP NO ONE WITH GENERATED CONFIG DO NOT SPAM JOIN IN OUR DISCORD  
 
 ## Table of contents
 
